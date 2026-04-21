@@ -2,10 +2,12 @@ import { PageTransition } from "@/components/page-transition";
 import { useState, useRef, useEffect } from "react";
 import { useOllama, Message } from "@/hooks/use-ollama";
 import { useStore } from "@/lib/store";
+import { useFiles } from "@/hooks/use-files";
+import { FileUpload } from "@/components/file-upload";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { Send, Settings2, Trash2, StopCircle } from "lucide-react";
+import { Send, Settings2, Trash2, StopCircle, MessageSquare } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -14,7 +16,8 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 export default function Chat() {
   const { settings, addSession } = useStore();
   const { generateStream, streamState, abort } = useOllama();
-  
+  const { files, attachFiles, removeFile, clearFiles, getContext, processing, error } = useFiles();
+
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
   const [systemPrompt, setSystemPrompt] = useState(settings.systemPrompt);
@@ -29,23 +32,30 @@ export default function Chat() {
   const handleSubmit = async () => {
     if (!input.trim() || streamState.isStreaming) return;
 
-    const userMessage: Message = { role: "user", content: input };
-    const newMessages = [...messages, userMessage];
-    
+    const fileContext = getContext();
+    const contentWithContext = fileContext ? `${fileContext}${input}` : input;
+
+    const userMessage: Message = { role: "user", content: contentWithContext };
+    const displayMessage: Message = { role: "user", content: input };
+    const newMessages = [...messages, displayMessage];
+
     setMessages(newMessages);
     setInput("");
+    clearFiles();
 
-    const fullResponse = await generateStream(newMessages, { systemPrompt });
-    
+    const fullResponse = await generateStream(
+      [...messages, userMessage],
+      { systemPrompt }
+    );
+
     if (fullResponse) {
       const finalMessages = [...newMessages, { role: "assistant" as const, content: fullResponse }];
       setMessages(finalMessages);
-      
-      // Auto-save session on first few messages
+
       if (finalMessages.length <= 3) {
         addSession({
           id: Date.now().toString(),
-          title: userMessage.content.slice(0, 40) + "...",
+          title: input.slice(0, 40) + (input.length > 40 ? "..." : ""),
           timestamp: Date.now(),
           capability: "chat",
           messages: finalMessages,
@@ -66,10 +76,7 @@ export default function Chat() {
       <div className="flex flex-col h-full bg-background">
         {/* Header */}
         <div className="flex items-center justify-between p-4 border-b">
-          <h1 className="text-xl font-bold flex items-center gap-2">
-            Free Chat
-          </h1>
-          
+          <h1 className="text-xl font-bold">Free Chat</h1>
           <div className="flex items-center gap-2">
             <Popover>
               <PopoverTrigger asChild>
@@ -82,7 +89,7 @@ export default function Chat() {
                 <div className="space-y-4">
                   <div className="space-y-2">
                     <Label htmlFor="system-prompt">System Prompt</Label>
-                    <Textarea 
+                    <Textarea
                       id="system-prompt"
                       value={systemPrompt}
                       onChange={(e) => setSystemPrompt(e.target.value)}
@@ -97,9 +104,9 @@ export default function Chat() {
               </PopoverContent>
             </Popover>
 
-            <Button 
-              variant="outline" 
-              size="sm" 
+            <Button
+              variant="outline"
+              size="sm"
               className="gap-2"
               onClick={() => setMessages([])}
               disabled={messages.length === 0}
@@ -112,23 +119,21 @@ export default function Chat() {
 
         {/* Chat Area */}
         <ScrollArea className="flex-1 p-4" ref={scrollRef}>
-          <div className="max-w-3xl mx-auto space-y-6 pb-20">
+          <div className="max-w-3xl mx-auto space-y-6 pb-4">
             {messages.length === 0 && (
               <div className="flex flex-col items-center justify-center h-[50vh] text-muted-foreground opacity-50">
                 <MessageSquare className="w-16 h-16 mb-4" />
                 <p className="text-lg">Start a conversation with Gemma.</p>
+                <p className="text-sm mt-1">Attach files below to give the model context.</p>
               </div>
             )}
-            
+
             {messages.map((msg, i) => (
-              <div 
-                key={i} 
-                className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}
-              >
-                <div 
+              <div key={i} className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
+                <div
                   className={`max-w-[80%] rounded-2xl px-5 py-3 ${
-                    msg.role === 'user' 
-                      ? 'bg-primary text-primary-foreground rounded-br-none' 
+                    msg.role === 'user'
+                      ? 'bg-primary text-primary-foreground rounded-br-none'
                       : 'bg-muted text-foreground rounded-bl-none'
                   }`}
                 >
@@ -136,7 +141,7 @@ export default function Chat() {
                 </div>
               </div>
             ))}
-            
+
             {streamState.isStreaming && (
               <div className="flex justify-start">
                 <div className="max-w-[80%] rounded-2xl rounded-bl-none px-5 py-3 bg-muted text-foreground">
@@ -147,7 +152,7 @@ export default function Chat() {
                 </div>
               </div>
             )}
-            
+
             {streamState.error && (
               <div className="flex justify-center">
                 <div className="bg-destructive/10 text-destructive px-4 py-2 rounded-md text-sm">
@@ -159,17 +164,28 @@ export default function Chat() {
         </ScrollArea>
 
         {/* Input Area */}
-        <div className="p-4 border-t bg-background">
+        <div className="p-4 border-t bg-background space-y-3">
+          <div className="max-w-3xl mx-auto">
+            <FileUpload
+              files={files}
+              onAttach={attachFiles}
+              onRemove={removeFile}
+              onClear={clearFiles}
+              processing={processing}
+              error={error}
+            />
+          </div>
+
           <div className="max-w-3xl mx-auto relative flex items-end gap-2">
             <Textarea
               value={input}
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={handleKeyDown}
-              placeholder="Message Gemma... (Shift+Enter for newline)"
+              placeholder={files.length > 0 ? `Ask about ${files.length} attached file(s)... (Shift+Enter for newline)` : "Message Gemma... (Shift+Enter for newline)"}
               className="min-h-[60px] max-h-[200px] resize-none rounded-xl pr-12 bg-muted/50 border-transparent focus-visible:bg-background transition-colors"
             />
             {streamState.isStreaming ? (
-              <Button 
+              <Button
                 onClick={abort}
                 size="icon"
                 variant="destructive"
@@ -178,7 +194,7 @@ export default function Chat() {
                 <StopCircle className="h-4 w-4" />
               </Button>
             ) : (
-              <Button 
+              <Button
                 onClick={handleSubmit}
                 disabled={!input.trim()}
                 size="icon"

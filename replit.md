@@ -4,6 +4,10 @@
 
 pnpm workspace monorepo using TypeScript. Each package manages its own dependencies.
 
+## Artifacts
+
+- **idea-explorer** (`/`) — Gemma Lab PWA for exploring local Gemma via Ollama. Connects to `http://localhost:11434`. Features: Free Chat, Capability Explorer, Prompt Comparator, Code Studio. File upload supports text, code, PDF (pdfjs-dist), images, and audio across all sections. PWA via vite-plugin-pwa.
+
 ## Stack
 
 - **Monorepo tool**: pnpm workspaces

@@ -2,10 +2,12 @@ import { PageTransition } from "@/components/page-transition";
 import { useState } from "react";
 import { useOllama } from "@/hooks/use-ollama";
 import { useStore } from "@/lib/store";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription, CardFooter } from "@/components/ui/card";
+import { useFiles } from "@/hooks/use-files";
+import { FileUpload } from "@/components/file-upload";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { Play, Sparkles, StopCircle, Check } from "lucide-react";
+import { Play, Sparkles, StopCircle } from "lucide-react";
 import { ScrollArea } from "@/components/ui/scroll-area";
 
 const capabilities = [
@@ -27,14 +29,15 @@ const capabilities = [
   { id: "json", title: "JSON Generation", prompt: "Generate a JSON array of 3 users with id, name, and email.", description: "Output structured data formats." },
 ];
 
-function CapabilityCard({ cap }: { cap: typeof capabilities[0] }) {
+function CapabilityCard({ cap, fileContext }: { cap: typeof capabilities[0]; fileContext: string }) {
   const [prompt, setPrompt] = useState(cap.prompt);
   const { generateStream, streamState, abort } = useOllama();
   const { addSession } = useStore();
 
   const handleRun = async () => {
     if (streamState.isStreaming) return;
-    const response = await generateStream([{ role: "user", content: prompt }]);
+    const fullPrompt = fileContext ? `${fileContext}${prompt}` : prompt;
+    const response = await generateStream([{ role: "user", content: fullPrompt }]);
     if (response) {
       addSession({
         id: Date.now().toString(),
@@ -57,8 +60,8 @@ function CapabilityCard({ cap }: { cap: typeof capabilities[0] }) {
             <Sparkles className="w-4 h-4 text-primary" />
             {cap.title}
           </CardTitle>
-          <Button 
-            size="sm" 
+          <Button
+            size="sm"
             variant={streamState.isStreaming ? "destructive" : "default"}
             onClick={streamState.isStreaming ? abort : handleRun}
             disabled={!prompt.trim() && !streamState.isStreaming}
@@ -72,7 +75,7 @@ function CapabilityCard({ cap }: { cap: typeof capabilities[0] }) {
         </div>
         <CardDescription>{cap.description}</CardDescription>
       </CardHeader>
-      
+
       <CardContent className="flex-1 flex flex-col p-0 overflow-hidden">
         <div className="p-4 border-b bg-background">
           <Textarea
@@ -104,18 +107,35 @@ function CapabilityCard({ cap }: { cap: typeof capabilities[0] }) {
 }
 
 export default function Explore() {
+  const { files, attachFiles, removeFile, clearFiles, getContext, processing, error } = useFiles();
+
   return (
     <PageTransition>
       <div className="p-8 h-full flex flex-col">
-        <div className="mb-6">
+        <div className="mb-4">
           <h1 className="text-3xl font-bold tracking-tight mb-2">Capability Explorer</h1>
-          <p className="text-muted-foreground">Test specific skills and see how Gemma responds. Edit the prompts to try your own variations.</p>
+          <p className="text-muted-foreground mb-4">Test specific skills and see how Gemma responds. Edit the prompts to try your own variations.</p>
+
+          <FileUpload
+            files={files}
+            onAttach={attachFiles}
+            onRemove={removeFile}
+            onClear={clearFiles}
+            processing={processing}
+            error={error}
+            label="Attach File Context"
+          />
+          {files.length > 0 && (
+            <p className="text-xs text-muted-foreground mt-2">
+              Attached file context will be prepended to every capability run below.
+            </p>
+          )}
         </div>
-        
+
         <ScrollArea className="flex-1 -mx-8 px-8">
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 pb-8">
             {capabilities.map((cap) => (
-              <CapabilityCard key={cap.id} cap={cap} />
+              <CapabilityCard key={cap.id} cap={cap} fileContext={getContext()} />
             ))}
           </div>
         </ScrollArea>

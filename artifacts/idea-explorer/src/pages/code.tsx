@@ -1,7 +1,9 @@
 import { PageTransition } from "@/components/page-transition";
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useOllama } from "@/hooks/use-ollama";
 import { useStore } from "@/lib/store";
+import { useFiles } from "@/hooks/use-files";
+import { FileUpload } from "@/components/file-upload";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -26,26 +28,41 @@ export default function CodeStudio() {
   const [language, setLanguage] = useState("Python");
   const [action, setAction] = useState(ACTIONS[0]);
   const [copied, setCopied] = useState(false);
-  
+
   const { generateStream, streamState, abort } = useOllama();
   const { addSession } = useStore();
+  const { files, attachFiles, removeFile, clearFiles, getContext, processing, error } = useFiles();
+
+  useEffect(() => {
+    const codeFiles = files.filter((f) => f.category === 'code' || f.category === 'text' || f.category === 'data');
+    if (codeFiles.length === 1 && !code.trim()) {
+      setCode(codeFiles[0].content);
+    }
+  }, [files]);
 
   const handleRun = async () => {
     if (!code.trim() || streamState.isStreaming) return;
-    
-    let finalPrompt = action.prompt + code;
-    
+
+    const fileContext = getContext();
+    let finalPrompt = '';
+
     if (action.id === "generate") {
       finalPrompt = `Write ${language} code for: ${code}`;
     } else if (action.id === "convert") {
       finalPrompt = `Convert this code to ${language}:\n\n${code}`;
+    } else {
+      finalPrompt = action.prompt + code;
+    }
+
+    if (fileContext) {
+      finalPrompt = `${fileContext}${finalPrompt}`;
     }
 
     const systemPrompt = `You are an expert ${language} developer. Always provide clean, efficient, and well-commented code. Format code blocks properly using markdown.`;
 
     const response = await generateStream(
-      [{ role: "user", content: finalPrompt }], 
-      { systemPrompt, temperature: 0.2 } // lower temp for code
+      [{ role: "user", content: finalPrompt }],
+      { systemPrompt, temperature: 0.2 }
     );
 
     if (response) {
@@ -79,7 +96,24 @@ export default function CodeStudio() {
             <p className="text-muted-foreground">Generate, explain, debug, and translate code using Gemma.</p>
           </div>
         </div>
-        
+
+        <div className="mb-4">
+          <FileUpload
+            files={files}
+            onAttach={attachFiles}
+            onRemove={removeFile}
+            onClear={clearFiles}
+            processing={processing}
+            error={error}
+            label="Load Code File"
+          />
+          {files.some(f => f.category === 'code' || f.category === 'text') && !code.trim() && (
+            <p className="text-xs text-muted-foreground mt-2">
+              Code files will be loaded into the editor automatically.
+            </p>
+          )}
+        </div>
+
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 flex-1 min-h-0">
           {/* Input Area */}
           <Card className="flex flex-col border-border overflow-hidden shadow-sm">
@@ -100,7 +134,7 @@ export default function CodeStudio() {
                     ))}
                   </SelectContent>
                 </Select>
-                
+
                 {(action.id === "generate" || action.id === "convert") && (
                   <Select value={language} onValueChange={setLanguage}>
                     <SelectTrigger className="w-[140px] bg-background">
@@ -114,8 +148,8 @@ export default function CodeStudio() {
                   </Select>
                 )}
               </div>
-              
-              <Button 
+
+              <Button
                 onClick={streamState.isStreaming ? abort : handleRun}
                 disabled={!code.trim() && !streamState.isStreaming}
                 variant={streamState.isStreaming ? "destructive" : "default"}
@@ -123,18 +157,18 @@ export default function CodeStudio() {
                 {streamState.isStreaming ? "Stop" : "Run Action"}
               </Button>
             </div>
-            
+
             <div className="flex-1 bg-zinc-950 p-4 relative font-mono text-sm">
               <Textarea
                 value={code}
                 onChange={(e) => setCode(e.target.value)}
-                placeholder={action.id === "generate" ? "Describe the code you want to generate..." : "Paste your code here..."}
+                placeholder={action.id === "generate" ? "Describe the code you want to generate..." : "Paste your code here, or attach a file above..."}
                 className="w-full h-full resize-none border-0 bg-transparent text-zinc-100 focus-visible:ring-0 p-0 shadow-none selection:bg-zinc-800"
                 spellCheck={false}
               />
             </div>
           </Card>
-          
+
           {/* Output Area */}
           <Card className="flex flex-col border-border overflow-hidden shadow-sm relative group">
             <div className="p-4 border-b bg-muted/30 flex items-center justify-between">
@@ -142,7 +176,7 @@ export default function CodeStudio() {
                 <Code2 className="w-4 h-4 text-primary" />
                 Output
               </h3>
-              
+
               {streamState.text && (
                 <Button variant="ghost" size="sm" onClick={copyToClipboard} className="h-8">
                   {copied ? <Check className="w-4 h-4 mr-2 text-green-500" /> : <Copy className="w-4 h-4 mr-2" />}
@@ -150,7 +184,7 @@ export default function CodeStudio() {
                 </Button>
               )}
             </div>
-            
+
             <ScrollArea className="flex-1 bg-zinc-950 p-4 font-mono text-sm text-zinc-100">
               {streamState.text ? (
                 <div>
