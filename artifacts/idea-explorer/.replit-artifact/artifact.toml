@@ -1,0 +1,31 @@
+kind = "web"
+previewPath = "/"
+title = "Project Exploration"
+version = "1.0.0"
+id = "artifacts/idea-explorer"
+router = "path"
+
+[[integratedSkills]]
+name = "react-vite"
+version = "1.0.0"
+
+[[services]]
+name = "web"
+paths = [ "/" ]
+localPort = 25325
+
+[services.development]
+run = "pnpm --filter @workspace/idea-explorer run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/idea-explorer", "run", "build" ]
+publicDir = "artifacts/idea-explorer/dist/public"
+serve = "static"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "25325"
+BASE_PATH = "/"
