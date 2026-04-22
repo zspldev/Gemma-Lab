@@ -22,11 +22,15 @@ export default function Settings() {
   };
 
   const handleCheckConnection = async () => {
-    await checkConnection();
-    if (isConnected) {
-      toast.success("Successfully connected to Ollama");
-    } else {
-      toast.error("Could not connect to Ollama. Is it running?");
+    try {
+      const res = await fetch(`${localSettings.baseUrl}/api/tags`);
+      if (res.ok) {
+        toast.success("Connected to Ollama successfully");
+      } else {
+        toast.error(`Ollama responded with status ${res.status}`);
+      }
+    } catch {
+      toast.error("Could not reach Ollama. Make sure it is running and the URL is correct.");
     }
   };
 
