@@ -1,5 +1,5 @@
 import { useState, useCallback } from 'react';
-import { processFile, buildFileContext, AttachedFile } from '@/lib/file-processor';
+import { processFile, buildFileContext, extractImageBase64s, AttachedFile } from '@/lib/file-processor';
 
 export type { AttachedFile };
 
@@ -39,5 +39,8 @@ export function useFiles() {
 
   const getContext = useCallback(() => buildFileContext(files), [files]);
 
-  return { files, attachFiles, removeFile, clearFiles, getContext, processing, error };
+  // Returns base64 strings for all attached images (for vision models)
+  const getImages = useCallback(() => extractImageBase64s(files), [files]);
+
+  return { files, attachFiles, removeFile, clearFiles, getContext, getImages, processing, error };
 }

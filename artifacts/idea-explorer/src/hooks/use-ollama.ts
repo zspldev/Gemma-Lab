@@ -4,6 +4,7 @@ import { useStore } from '../lib/store';
 export type Message = {
   role: 'system' | 'user' | 'assistant';
   content: string;
+  images?: string[]; // base64 image strings for vision-capable models
 };
 
 export type StreamState = {
@@ -28,10 +29,10 @@ export function useOllama() {
     }
   ) => {
     setStreamState({ text: '', isStreaming: true, error: null });
-    
+
     const apiMessages = [...messages];
     const sysPrompt = options?.systemPrompt || settings.systemPrompt;
-    
+
     if (sysPrompt && apiMessages[0]?.role !== 'system') {
       apiMessages.unshift({ role: 'system', content: sysPrompt });
     }
@@ -82,22 +83,21 @@ export function useOllama() {
           }
         }
       }
-      
+
       setStreamState({ text: fullText, isStreaming: false, error: null });
       return fullText;
-      
+
     } catch (err: any) {
-      setStreamState((prev) => ({ 
-        ...prev, 
-        isStreaming: false, 
-        error: err.message || 'Failed to connect to Ollama' 
+      setStreamState((prev) => ({
+        ...prev,
+        isStreaming: false,
+        error: err.message || 'Failed to connect to Ollama'
       }));
       return null;
     }
   }, [settings]);
 
   const abort = useCallback(() => {
-    // Basic abort implementation - would ideally use AbortController
     setStreamState(prev => ({ ...prev, isStreaming: false }));
   }, []);
 

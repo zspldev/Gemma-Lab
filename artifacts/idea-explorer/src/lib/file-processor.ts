@@ -8,6 +8,7 @@ export type AttachedFile = {
   mimeType: string;
   size: number;
   blobUrl?: string;
+  base64?: string; // pure base64 for image files (no data URL prefix)
 };
 
 const CODE_EXTENSIONS = new Set([
@@ -75,14 +76,19 @@ export async function processFile(file: File): Promise<AttachedFile> {
 
   let content = '';
   let blobUrl: string | undefined;
+  let base64: string | undefined;
 
   switch (category) {
     case 'pdf':
       content = await extractPdfText(file);
       break;
-    case 'image':
-      content = await readAsDataURL(file);
+    case 'image': {
+      const dataUrl = await readAsDataURL(file);
+      content = dataUrl; // keep full data URL for thumbnail display
+      // strip the "data:image/...;base64," prefix to get raw base64
+      base64 = dataUrl.split(',')[1];
       break;
+    }
     case 'audio':
       blobUrl = URL.createObjectURL(file);
       content = blobUrl;
@@ -91,18 +97,19 @@ export async function processFile(file: File): Promise<AttachedFile> {
       content = await readAsText(file);
   }
 
-  return { id, name: file.name, category, content, mimeType: file.type, size: file.size, blobUrl };
+  return { id, name: file.name, category, content, mimeType: file.type, size: file.size, blobUrl, base64 };
 }
 
 export function buildFileContext(files: AttachedFile[]): string {
   if (files.length === 0) return '';
 
-  const parts = files.map((f) => {
+  const nonImageFiles = files.filter((f) => f.category !== 'image');
+  if (nonImageFiles.length === 0) return '';
+
+  const parts = nonImageFiles.map((f) => {
     switch (f.category) {
-      case 'image':
-        return `[Attached image: ${f.name} — image content cannot be read by text-only models. Acknowledge the attachment if asked.]`;
       case 'audio':
-        return `[Attached audio: ${f.name} — audio content cannot be transcribed locally. Acknowledge the attachment if asked.]`;
+        return `[Attached audio: ${f.name} — audio transcription is not supported locally.]`;
       case 'pdf':
         return `--- PDF: ${f.name} (extracted text) ---\n${f.content}\n---`;
       default:
@@ -111,6 +118,12 @@ export function buildFileContext(files: AttachedFile[]): string {
   });
 
   return `The following files are attached as context:\n\n${parts.join('\n\n')}\n\n`;
+}
+
+export function extractImageBase64s(files: AttachedFile[]): string[] {
+  return files
+    .filter((f) => f.category === 'image' && f.base64)
+    .map((f) => f.base64!);
 }
 
 export function formatFileSize(bytes: number): string {

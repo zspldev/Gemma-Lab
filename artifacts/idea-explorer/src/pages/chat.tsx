@@ -4,11 +4,9 @@ import { useOllama, Message } from "@/hooks/use-ollama";
 import { useStore } from "@/lib/store";
 import { useFiles } from "@/hooks/use-files";
 import { FileUpload } from "@/components/file-upload";
-import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { Send, Settings2, Trash2, StopCircle, MessageSquare } from "lucide-react";
-import { Input } from "@/components/ui/input";
+import { Send, Settings2, Trash2, StopCircle, MessageSquare, Eye } from "lucide-react";
 import { Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -16,7 +14,8 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 export default function Chat() {
   const { settings, addSession } = useStore();
   const { generateStream, streamState, abort } = useOllama();
-  const { files, attachFiles, removeFile, clearFiles, getContext, processing, error } = useFiles();
+  const { files, attachFiles, removeFile, clearFiles, getContext, getImages, processing, error } = useFiles();
+  const hasImages = files.some((f) => f.category === 'image');
 
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
@@ -34,8 +33,13 @@ export default function Chat() {
 
     const fileContext = getContext();
     const contentWithContext = fileContext ? `${fileContext}${input}` : input;
+    const imageBase64s = getImages();
 
-    const userMessage: Message = { role: "user", content: contentWithContext };
+    const userMessage: Message = {
+      role: "user",
+      content: contentWithContext,
+      ...(imageBase64s.length > 0 ? { images: imageBase64s } : {}),
+    };
     const displayMessage: Message = { role: "user", content: input };
     const newMessages = [...messages, displayMessage];
 
@@ -174,6 +178,17 @@ export default function Chat() {
               processing={processing}
               error={error}
             />
+            {hasImages && (
+              <div className="mt-2 flex items-start gap-2 text-xs text-amber-400/80 bg-amber-400/5 border border-amber-400/20 rounded-lg px-3 py-2">
+                <Eye className="w-3.5 h-3.5 mt-0.5 shrink-0" />
+                <span>
+                  Image attached — vision requires a multimodal model such as{" "}
+                  <code className="font-mono bg-black/20 px-1 rounded">llava</code> or{" "}
+                  <code className="font-mono bg-black/20 px-1 rounded">gemma3:4b</code>.
+                  Run <code className="font-mono bg-black/20 px-1 rounded">ollama pull llava</code> and update Model Name in Settings if needed.
+                </span>
+              </div>
+            )}
           </div>
 
           <div className="max-w-3xl mx-auto relative flex items-end gap-2">
