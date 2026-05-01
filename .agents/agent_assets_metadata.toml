@@ -1,0 +1,8 @@
+uploads = []
+generated = []
+
+[[outputs]]
+id = "jEGPlQ1PjXQ8IhOuLLIb2"
+uri = "file://Idea-explorer-Gemma-Lab.md"
+type = "text"
+title = "Gemma Lab — Project Documentation"
